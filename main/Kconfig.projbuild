@@ -1,0 +1,11 @@
+menu "PortSniff"
+
+    config PORTSNIFF_LED_GPIO
+        int "GPIO of the onboard WS2812 RGB LED (-1 = no LED)"
+        range -1 48
+        default 48
+        help
+            ESP32-S3-DevKitC-1 v1.0 uses GPIO 48, v1.1 uses GPIO 38.
+            Look at the silkscreen or the board's schematic.
+
+endmenu

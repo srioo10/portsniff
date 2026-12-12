@@ -1,0 +1,5 @@
+CONFIG_IDF_TARGET="esp32s3"
+# The native USB pins go to the USB-OTG host, so the console must stay on UART0.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+# Enumeration fails for any device whose config descriptor is bigger than this (default 256).
+CONFIG_USB_HOST_CONTROL_TRANSFER_MAX_SIZE=2048
