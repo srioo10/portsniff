@@ -73,7 +73,7 @@ uint32_t ps_device_flags(const uint8_t *dev, size_t len)
 
 const uint8_t *ps_next_intf(const uint8_t *cfg, size_t len, size_t *off, int *bad)
 {
-    if (len < 9 || cfg[1] != 0x02) {
+    if (len < 9 || cfg[0] < 9 || cfg[1] != 0x02) {
         *bad = 1;
         return NULL;
     }

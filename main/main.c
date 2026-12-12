@@ -103,6 +103,10 @@ static void print_string(const char *label, const usb_str_desc_t *s)
 
 static void print_config(const uint8_t *cfg, int len, int n, int total)
 {
+    if (len < 9) {
+        printf("config %d of %d: cut short (%d bytes)\n", n, total, len);
+        return;
+    }
     printf("config %d of %d: value %d, %d mA%s\n", n, total, cfg[5], cfg[8] * 2,
            (cfg[7] & 0x40) ? ", self-powered" : "");
     size_t off = 0;

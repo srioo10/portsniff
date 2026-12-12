@@ -185,6 +185,12 @@ static void test_malformed(void)
     uint8_t overrun[] = {0x09, 0x02, 0x0C, 0x00, 0x01, 0x01, 0x00, 0x80, 0x32, 0x09, 0x04, 0x00};
     CHECK(ps_config_flags(overrun, sizeof overrun) & PS_F_MALFORMED);
 
+    // Config descriptor whose own bLength is too small (here 1): must be flagged, not walked.
+    uint8_t short_cfg[sizeof SANDISK_CFG];
+    memcpy(short_cfg, SANDISK_CFG, sizeof short_cfg);
+    short_cfg[0] = 0x01;
+    CHECK(ps_config_flags(short_cfg, sizeof short_cfg) & PS_F_MALFORMED);
+
     ps_verdict_t v;
     ps_judge(ps_device_flags(SANDISK_DEV, 10), &v);
     CHECK(v.level == PS_WARN);
