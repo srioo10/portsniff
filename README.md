@@ -64,14 +64,17 @@ The onboard WS2812 is on GPIO 48 on DevKitC-1 v1.0 and GPIO 38 on v1.1. The defa
 
 ## Build and flash
 
-Needs ESP-IDF v5.3 (built and tested with v5.3.1).
+Needs ESP-IDF v5.3 (built with v5.3.1). If you don't have it, follow Espressif's [install guide](https://docs.espressif.com/projects/esp-idf/en/v5.3.1/esp32s3/get-started/index.html).
 
 ```sh
+git clone https://github.com/srioo10/portsniff && cd portsniff
 . $HOME/esp/esp-idf/export.sh
 idf.py set-target esp32s3
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor   # the UART port
 ```
+
+The serial port name depends on the board's USB-to-serial chip: `/dev/ttyUSB0` or `/dev/ttyACM0` on Linux, `/dev/cu.usbserial-*` on macOS, `COMx` on Windows. Leave `monitor` with Ctrl-].
 
 Because the S3's USB pins are busy being a host, the console stays on UART0, the "UART" port on the DevKitC-1.
 
@@ -80,6 +83,8 @@ The verdict logic has no ESP-IDF dependencies, so it is tested on the laptop wit
 ```sh
 make -C test
 ```
+
+CI runs these tests (with AddressSanitizer and UBSan) and an `idf.py build` for the ESP32-S3 on every push. Nothing in CI touches hardware.
 
 ## Example output
 
@@ -123,6 +128,10 @@ This is a check, not a guarantee.
 - Hubs aren't followed, so anything behind a hub goes unchecked.
 - A device that never answers a descriptor request hangs the check until you unplug it.
 
+## Status
+
+Version 0.1.0, a prototype. The firmware builds and the verdict logic passes its host tests, but PortSniff has not yet been run on a board with a real device plugged in. The example output above is written from the code, not captured.
+
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
