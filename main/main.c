@@ -172,19 +172,21 @@ static void client_task(void *arg)
     printf("PortSniff ready. Plug a device into the USB-OTG port.\n");
 
     while (1) {
-        usb_host_client_handle_events(s_client, portMAX_DELAY);
-        if (s_new_addr && !s_dev) {
-            uint8_t addr = s_new_addr;
-            s_new_addr = 0;
-            s_gone = false;
-            inspect(addr);
-        }
+        // A device can leave and come back as something else before we get here, so clear the old one first
+        // and only wait for events when nothing is left to do.
         if (s_gone && s_dev) {
             ESP_ERROR_CHECK(usb_host_device_close(s_client, s_dev));
             s_dev = NULL;
             s_gone = false;
             printf("device removed\n");
             led_idle();
+        } else if (s_new_addr && !s_dev) {
+            uint8_t addr = s_new_addr;
+            s_new_addr = 0;
+            s_gone = false;
+            inspect(addr);
+        } else {
+            usb_host_client_handle_events(s_client, portMAX_DELAY);
         }
     }
 }

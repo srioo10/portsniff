@@ -219,6 +219,20 @@ static void test_string_ascii(void)
     CHECK(strcmp(out, "AB") == 0);
 }
 
+static void test_lying_lengths(void)
+{
+    // Says it is 0 bytes long, with a keyboard behind it.
+    const uint8_t zero[] = {9, 2, 0, 0, 1, 1, 0, 0x80, 0x32, 9, 4, 0, 0, 1, 3, 1, 1, 0};
+    CHECK(ps_config_flags(zero, sizeof zero) & PS_F_MALFORMED);
+    // One stray byte after the last descriptor.
+    const uint8_t stray[] = {9, 2, 10, 0, 1, 1, 0, 0x80, 0x32, 5};
+    CHECK(ps_config_flags(stray, sizeof stray) & PS_F_MALFORMED);
+    // Class 0 and the "look at the interfaces" marker mean nothing on an interface itself.
+    const uint8_t odd[] = {9, 2, 27, 0, 2, 1, 0, 0x80, 0x32, 9, 4, 0, 0, 0, 8, 6, 0x50, 0, 9, 4, 1, 0, 0, 0, 0, 0, 0};
+    ps_verdict_t v = judge(SANDISK_DEV, odd, sizeof odd, NULL, 0);
+    CHECK(has(&v, "other interface classes") && !has(&v, "plain mass storage only"));
+}
+
 int main(void)
 {
     static const struct {
@@ -234,6 +248,7 @@ int main(void)
         {"keyboard in second config", test_keyboard_in_second_config},
         {"network adapter", test_network},
         {"malformed descriptors", test_malformed},
+        {"lying lengths and classes", test_lying_lengths},
         {"string sanitizing", test_string_ascii},
     };
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {

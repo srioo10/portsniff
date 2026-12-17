@@ -8,7 +8,6 @@ static const struct {
     uint16_t cls, sub, proto;
     uint32_t flags;
 } CLASS_TABLE[] = {
-    {0x00, ANY, ANY, 0},                  // "see interfaces" at device level
     {0x02, 0x02, 0xFF, PS_F_NETWORK},     // RNDIS (Windows)
     {0x02, 0x06, ANY, PS_F_NETWORK},      // ECM
     {0x02, 0x0C, ANY, PS_F_NETWORK},      // EEM
@@ -23,7 +22,6 @@ static const struct {
     {0x0A, ANY, ANY, 0},                  // CDC data, judged by its control interface
     {0xE0, 0x01, 0x03, PS_F_NETWORK},     // RNDIS (wireless controller class)
     {0xEF, 0x04, 0x01, PS_F_NETWORK},     // RNDIS (misc class)
-    {0xEF, 0x02, 0x01, 0},                // IAD marker at device level
     {0xFF, ANY, ANY, PS_F_VENDOR},
     {ANY, ANY, ANY, PS_F_OTHER},
 };
@@ -69,6 +67,8 @@ uint32_t ps_device_flags(const uint8_t *dev, size_t len)
     if (len < 18 || dev[0] < 18 || dev[1] != 0x01) {
         return PS_F_DATA | PS_F_MALFORMED;
     }
+    // class 0 and the IAD marker both mean "look at the interfaces"
+    if (dev[4] == 0x00 || (dev[4] == 0xEF && dev[5] == 0x02 && dev[6] == 0x01)) return PS_F_DATA;
     return PS_F_DATA | ps_class_flags(dev[4], dev[5], dev[6]);
 }
 
@@ -82,6 +82,10 @@ const uint8_t *ps_next_intf(const uint8_t *cfg, size_t len, size_t *off, int *ba
     if (total > len) {
         *bad = 1;
         total = len;
+    }
+    if (total < cfg[0]) {
+        *bad = 1;
+        return NULL;
     }
     if (*off == 0) {
         *off = cfg[0];  // skip the config descriptor itself
@@ -101,6 +105,7 @@ const uint8_t *ps_next_intf(const uint8_t *cfg, size_t len, size_t *off, int *ba
             return d;
         }
     }
+    if (*off != total) *bad = 1;  // a stray byte at the end
     return NULL;
 }
 
