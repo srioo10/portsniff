@@ -101,24 +101,6 @@ static void print_string(const char *label, const usb_str_desc_t *s)
     }
 }
 
-static void print_config(const uint8_t *cfg, int len, int n, int total)
-{
-    if (len < 9) {
-        printf("config %d of %d: cut short (%d bytes)\n", n, total, len);
-        return;
-    }
-    printf("config %d of %d: value %d, %d mA%s\n", n, total, cfg[5], cfg[8] * 2,
-           (cfg[7] & 0x40) ? ", self-powered" : "");
-    size_t off = 0;
-    int bad = 0;
-    const uint8_t *i;
-    while ((i = ps_next_intf(cfg, len, &off, &bad)) != NULL) {
-        printf("  interface %d alt %d: class %02x (%s) sub %02x proto %02x, %d endpoints\n",
-               i[2], i[3], i[5], ps_class_name(i[5]), i[6], i[7], i[4]);
-    }
-    if (bad) printf("  (descriptor broken or cut short)\n");
-}
-
 static void inspect(uint8_t addr)
 {
     if (usb_host_device_open(s_client, addr, &s_dev) != ESP_OK) {
@@ -163,7 +145,7 @@ static void inspect(uint8_t addr)
             continue;
         }
         const uint8_t *cfg = xfer->data_buffer + sizeof(usb_setup_packet_t);
-        print_config(cfg, len, c + 1, ncfg);
+        ps_print_config(cfg, (size_t)len, c + 1, ncfg);
         flags |= ps_config_flags(cfg, len);
     }
     usb_host_transfer_free(xfer);
@@ -175,11 +157,7 @@ static void inspect(uint8_t addr)
 
     ps_verdict_t v;
     ps_judge(flags, &v);
-    printf("verdict  %s\n", ps_level_name(v.level));
-    for (int k = 0; k < v.n; k++) {
-        printf("  [%s] %s\n", ps_level_name(v.findings[k].level), v.findings[k].text);
-    }
-    printf("This is a check, not a guarantee: a device can change behavior later.\n");
+    ps_print_verdict(&v);
     led_verdict(v.level);
 }
 

@@ -1,4 +1,5 @@
 #include "verdict.h"
+#include <stdio.h>
 
 #define ANY 0x100  // wildcard for class/subclass/protocol
 
@@ -174,4 +175,31 @@ void ps_string_ascii(const uint8_t *str_desc, size_t len, char *out, size_t out_
         }
     }
     out[o] = '\0';
+}
+
+void ps_print_config(const uint8_t *cfg, size_t len, int n, int total)
+{
+    if (len < 9) {
+        printf("config %d of %d: cut short (%zu bytes)\n", n, total, len);
+        return;
+    }
+    printf("config %d of %d: value %d, %d mA%s\n", n, total, cfg[5], cfg[8] * 2,
+           (cfg[7] & 0x40) ? ", self-powered" : "");
+    size_t off = 0;
+    int bad = 0;
+    const uint8_t *i;
+    while ((i = ps_next_intf(cfg, len, &off, &bad)) != NULL) {
+        printf("  interface %d alt %d: class %02x (%s) sub %02x proto %02x, %d endpoints\n",
+               i[2], i[3], i[5], ps_class_name(i[5]), i[6], i[7], i[4]);
+    }
+    if (bad) printf("  (descriptor broken or cut short)\n");
+}
+
+void ps_print_verdict(const ps_verdict_t *v)
+{
+    printf("verdict  %s\n", ps_level_name(v->level));
+    for (int k = 0; k < v->n; k++) {
+        printf("  [%s] %s\n", ps_level_name(v->findings[k].level), v->findings[k].text);
+    }
+    printf("This is a check, not a guarantee: a device can change behavior later.\n");
 }

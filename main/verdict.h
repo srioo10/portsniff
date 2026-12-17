@@ -58,3 +58,7 @@ const char *ps_level_name(ps_level_t level);
 // USB string descriptor (UTF-16LE) to printable ASCII. The device controls these
 // bytes, so anything outside 0x20..0x7e becomes '?' (no terminal escapes).
 void ps_string_ascii(const uint8_t *str_desc, size_t len, char *out, size_t out_len);
+
+// The report lines shared by the firmware and the Linux command.
+void ps_print_config(const uint8_t *cfg, size_t len, int n, int total);
+void ps_print_verdict(const ps_verdict_t *v);

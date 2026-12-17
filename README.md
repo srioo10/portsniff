@@ -84,7 +84,7 @@ The verdict logic has no ESP-IDF dependencies, so it is tested on the laptop wit
 make -C test
 ```
 
-CI runs these tests (with AddressSanitizer and UBSan) and an `idf.py build` for the ESP32-S3 on every push. Nothing in CI touches hardware.
+The same command tests the Linux command on made-up device folders. CI runs these tests (with AddressSanitizer and UBSan) and an `idf.py build` for the ESP32-S3 on every push. Nothing in CI touches hardware.
 
 ## Example output
 
@@ -111,6 +111,36 @@ This is a check, not a guarantee: a device can change behavior later.
 
 A real SanDisk stick shows only interface 0 and gets `[OK] plain mass storage only`. The keyboard interface here is what a BadUSB build dressed up as a SanDisk would add. The ESP32-S3 host runs at full speed, so high-speed sticks report "full speed".
 
+## Without a board: the Linux command
+
+The same checks also run on a Linux computer, on devices that are already plugged in:
+
+```sh
+make -C linux
+./linux/portsniff                              # every USB device
+./linux/portsniff /sys/bus/usb/devices/3-9     # just one
+```
+
+It reads the descriptors the kernel saved when the device was plugged in. It needs no root and sends nothing to the device. This is real output from a laptop's built-in webcam, with the serial number and most of the interface lines cut:
+
+```
+==== PortSniff report ====
+path     /sys/bus/usb/devices/3-9
+device   3277:0055  USB 2.01
+devclass class ef (misc) sub 02 proto 01
+maker    "Shinetech"
+product  "USB2.0 FHD UVC WebCam"
+config 1 of 1: value 1, 500 mA
+  interface 0 alt 0: class 0e (video) sub 01 proto 00, 1 endpoints
+  ...
+  interface 4 alt 0: class fe (app specific) sub 01 proto 01, 0 endpoints
+verdict  NOTE
+  [NOTE] has other interface classes (see list above)
+  [NOTE] it enumerated, so this cable and port carry USB data, not just power
+```
+
+It is not a safe way to test a device you don't trust. By the time it runs, the device is already connected to your computer, and a fake keyboard could have typed something. Keeping the device away from your computer is what the board is for.
+
 ## Testing a cable
 
 Plug the cable into PortSniff and a known data device (a USB stick works) on the other end. If a report appears, the cable carries data. If the stick's light comes on but no report appears, the cable most likely has no data wires.
@@ -130,7 +160,7 @@ This is a check, not a guarantee.
 
 ## Status
 
-Version 0.1.0, a prototype. The firmware builds and the verdict logic passes its host tests, but PortSniff has not yet been run on a board with a real device plugged in. The example output above is written from the code, not captured.
+Version 0.2.0, a prototype. The Linux command has been run on real USB devices. The firmware builds and uses the same checks, but it has not yet been run on a board, so the firmware's example output above is written from the code, not captured.
 
 ## License
 
