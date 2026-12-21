@@ -19,8 +19,11 @@ enum {
     PS_F_HUB       = 1u << 8,
     PS_F_OTHER     = 1u << 9,  // audio, video, printer, ...
     PS_F_MALFORMED = 1u << 10, // broken or unreadable descriptors
+    PS_F_HID_KNOWN = 1u << 11, // every HID report descriptor was read, and none can type
+    PS_F_HIDDEN    = 1u << 12, // it can type, but no interface says "keyboard"
+    PS_F_MEDIA     = 1u << 13, // volume, play and launch keys
 };
-#define PS_F_HID (PS_F_KEYBOARD | PS_F_MOUSE | PS_F_HID_OTHER)
+#define PS_F_HID (PS_F_KEYBOARD | PS_F_MOUSE | PS_F_HID_OTHER | PS_F_HID_KNOWN | PS_F_MEDIA)
 
 #define PS_MAX_FINDINGS 16
 
@@ -48,6 +51,16 @@ const uint8_t *ps_next_intf(const uint8_t *cfg, size_t len, size_t *off, int *ba
 
 // OR of ps_class_flags over every interface (all alt settings) in one configuration.
 uint32_t ps_config_flags(const uint8_t *cfg, size_t len);
+
+// What a HID interface can really send, from its report descriptor: keyboard, mouse,
+// media keys, or 0 for anything else. The class codes are only what it says it is.
+uint32_t ps_report_flags(const uint8_t *rd, size_t len);
+
+// How many HID interfaces one configuration has.
+int ps_hid_count(const uint8_t *cfg, size_t len);
+
+// Adds what `read` report descriptors said (`seen`) to a device with `hid` HID interfaces.
+uint32_t ps_add_reports(uint32_t flags, uint32_t seen, int read, int hid);
 
 // Apply the rule table.
 void ps_judge(uint32_t flags, ps_verdict_t *out);

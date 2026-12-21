@@ -23,6 +23,16 @@ expect() {  # folder, text that must appear
     out=$(../linux/portsniff "$d/$1")
     case $out in *"$2"*) echo "ok   linux: $1: $2" ;; *) echo "FAIL linux: $1: $2"; echo "$out"; exit 1 ;; esac
 }
+# A "mouse" (no boot protocol) whose report descriptor has keys, the way sysfs lays it out.
+hid='\011\004\000\000\000\003\000\000\000'
+mkdir -p "$d/9-1/9-1:1.0/0003:0781:5567.0001" "$d/9-2/9-2:1.0/0003:0781:5567.0002"
+printf "$dev\\001$cfg1$hid" | tee "$d/9-1/descriptors" > "$d/9-2/descriptors"
+printf '\005\001\011\002\241\001\005\007\031\004\051\145\201\000\300' > "$d/9-1/9-1:1.0/0003:0781:5567.0001/report_descriptor"
+printf '\005\001\011\005\241\001\005\011\031\001\051\010\201\002\300' > "$d/9-2/9-2:1.0/0003:0781:5567.0002/report_descriptor"
+
+expect 9-1 'never says it is a keyboard, but its report descriptor has keys'
+expect 9-2 'no keys to type with'
+expect 9-2 'verdict  NOTE'
 expect stick 'device   0781:5567'
 expect stick 'verdict  NOTE'
 expect stick '[OK] plain mass storage only'

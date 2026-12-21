@@ -233,6 +233,53 @@ static void test_lying_lengths(void)
     CHECK(has(&v, "other interface classes") && !has(&v, "plain mass storage only"));
 }
 
+// A keyboard with 6 keys, the HID spec's own example (appendix B.1), cut to what matters.
+static const uint8_t KEYS[] = {0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+                               0x95, 0x01, 0x75, 0x08, 0x81, 0x01, 0x95, 0x06, 0x75, 0x08, 0x25, 0x65, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00, 0xC0};
+static const uint8_t MOUSE[] = {0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x81, 0x02,
+                                0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x81, 0x06, 0xC0, 0xC0};
+static const uint8_t VOLUME[] = {0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x09, 0xE9, 0x09, 0xEA, 0x81, 0x02, 0xC0};
+static const uint8_t GAMEPAD[] = {0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, 0x05, 0x09, 0x19, 0x01, 0x29, 0x08, 0x81, 0x02, 0xC0};
+
+static void test_reports(void)
+{
+    CHECK(ps_report_flags(KEYS, sizeof KEYS) == PS_F_KEYBOARD);
+    CHECK(ps_report_flags(MOUSE, sizeof MOUSE) == PS_F_MOUSE);
+    CHECK(ps_report_flags(VOLUME, sizeof VOLUME) == PS_F_MEDIA);
+    CHECK(ps_report_flags(GAMEPAD, sizeof GAMEPAD) == 0);
+    // Ways to hide the key page: behind a push and pop, inside a 4-byte usage, after a long item.
+    const uint8_t pushed[] = {0x05, 0x07, 0xA4, 0x05, 0x01, 0xB4, 0x81, 0x00};
+    const uint8_t wide[] = {0x05, 0x01, 0x0B, 0x04, 0x00, 0x07, 0x00, 0x81, 0x00};
+    const uint8_t after_long[] = {0xFE, 0x02, 0x10, 0xAA, 0xBB, 0x05, 0x07, 0x81, 0x00};
+    CHECK(ps_report_flags(pushed, sizeof pushed) & PS_F_KEYBOARD);
+    CHECK(ps_report_flags(wide, sizeof wide) & PS_F_KEYBOARD);
+    CHECK(ps_report_flags(after_long, sizeof after_long) & PS_F_KEYBOARD);
+    // Keyboard LEDs are sent to the device, and padding says nothing.
+    const uint8_t only_out[] = {0x05, 0x07, 0x91, 0x02, 0x81, 0x01};
+    CHECK(ps_report_flags(only_out, sizeof only_out) == 0);
+    // Cut short anywhere: never reads past the end (the sanitizer build would stop).
+    for (size_t n = 0; n < sizeof KEYS; n++) ps_report_flags(KEYS, n);
+    const uint8_t cut[] = {0x07, 0x01}, many_pops[] = {0xB4}, long_cut[] = {0xFE, 0xFF};
+    CHECK(ps_report_flags(cut, sizeof cut) & PS_F_MALFORMED);
+    CHECK(ps_report_flags(many_pops, 1) & PS_F_MALFORMED);
+    CHECK(ps_report_flags(long_cut, 2) & PS_F_MALFORMED);
+}
+
+static void test_reports_change_the_verdict(void)
+{
+    uint32_t nonboot = ps_device_flags(SANDISK_DEV, 18) | PS_F_HID_OTHER;
+    ps_verdict_t v;
+    ps_judge(ps_add_reports(nonboot, PS_F_KEYBOARD, 1, 1), &v);  // keys behind an interface that doesn't say so
+    CHECK(v.level == PS_WARN && has(&v, "never says it is a keyboard") && !has(&v, "may still send"));
+    ps_judge(ps_add_reports(nonboot, 0, 1, 1), &v);  // a gamepad, for example
+    CHECK(v.level == PS_NOTE && has(&v, "no keys to type with"));
+    ps_judge(ps_add_reports(nonboot, 0, 1, 2), &v);  // one interface couldn't be read, so no promise
+    CHECK(v.level == PS_WARN && has(&v, "may still send"));
+    ps_judge(ps_add_reports(nonboot, PS_F_MALFORMED, 1, 1), &v);
+    CHECK(has(&v, "may still send"));
+    CHECK(ps_hid_count(COMBO_CFG, sizeof COMBO_CFG) == 1 && ps_hid_count(SANDISK_CFG, sizeof SANDISK_CFG) == 0);
+}
+
 int main(void)
 {
     static const struct {
@@ -249,6 +296,8 @@ int main(void)
         {"network adapter", test_network},
         {"malformed descriptors", test_malformed},
         {"lying lengths and classes", test_lying_lengths},
+        {"hid report descriptors", test_reports},
+        {"reports change the verdict", test_reports_change_the_verdict},
         {"string sanitizing", test_string_ascii},
     };
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {

@@ -70,11 +70,10 @@ static void ctrl_done_cb(usb_transfer_t *xfer)
     *(volatile bool *)xfer->context = true;
 }
 
-// Reads configuration descriptor `index` into xfer. Returns its length, or -1.
-static int read_config(usb_transfer_t *xfer, uint8_t index)
+// Sends the request in xfer's setup packet and waits. Returns how many bytes came back, or -1.
+static int fetch(usb_transfer_t *xfer)
 {
     volatile bool done = false;
-    USB_SETUP_PACKET_INIT_GET_CONFIG_DESC((usb_setup_packet_t *)xfer->data_buffer, index, CFG_BUF_LEN);
     xfer->num_bytes = sizeof(usb_setup_packet_t) + CFG_BUF_LEN;
     xfer->device_handle = s_dev;
     xfer->bEndpointAddress = 0;
@@ -88,6 +87,25 @@ static int read_config(usb_transfer_t *xfer, uint8_t index)
     }
     if (xfer->status != USB_TRANSFER_STATUS_COMPLETED) return -1;
     return xfer->actual_num_bytes - (int)sizeof(usb_setup_packet_t);
+}
+
+// Reads configuration descriptor `index` into xfer. Returns its length, or -1.
+static int read_config(usb_transfer_t *xfer, uint8_t index)
+{
+    USB_SETUP_PACKET_INIT_GET_CONFIG_DESC((usb_setup_packet_t *)xfer->data_buffer, index, CFG_BUF_LEN);
+    return fetch(xfer);
+}
+
+// Reads the HID report descriptor of one interface in the active configuration.
+static int read_report(usb_transfer_t *xfer, uint8_t intf)
+{
+    usb_setup_packet_t *s = (usb_setup_packet_t *)xfer->data_buffer;
+    s->bmRequestType = USB_BM_REQUEST_TYPE_DIR_IN | USB_BM_REQUEST_TYPE_TYPE_STANDARD | USB_BM_REQUEST_TYPE_RECIP_INTERFACE;
+    s->bRequest = USB_B_REQUEST_GET_DESCRIPTOR;
+    s->wValue = 0x2200;
+    s->wIndex = intf;
+    s->wLength = CFG_BUF_LEN;
+    return fetch(xfer);
 }
 
 static void print_string(const char *label, const usb_str_desc_t *s)
@@ -129,7 +147,7 @@ static void inspect(uint8_t addr)
 
     // Read every configuration, not just the active one: a device can hide an
     // interface in a config the host never selects by default.
-    int ncfg = dd->bNumConfigurations;
+    int ncfg = dd->bNumConfigurations, hid = 0;
     if (ncfg > MAX_CONFIGS) {
         printf("claims %d configurations, checking the first %d\n", ncfg, MAX_CONFIGS);
         flags |= PS_F_MALFORMED;
@@ -147,6 +165,25 @@ static void inspect(uint8_t addr)
         const uint8_t *cfg = xfer->data_buffer + sizeof(usb_setup_packet_t);
         ps_print_config(cfg, (size_t)len, c + 1, ncfg);
         flags |= ps_config_flags(cfg, len);
+        hid += ps_hid_count(cfg, len);
+    }
+    // What each HID interface can really send. Only the active configuration answers this,
+    // so HID hiding in another one stays "not checked".
+    const usb_config_desc_t *active;
+    if (hid && !s_gone && usb_host_get_active_config_descriptor(s_dev, &active) == ESP_OK) {
+        const uint8_t *cfg = (const uint8_t *)active, *intf;
+        uint32_t seen = 0;
+        size_t off = 0;
+        int bad = 0, nread = 0;
+        while (!s_gone && (intf = ps_next_intf(cfg, active->wTotalLength, &off, &bad)) != NULL) {
+            if (intf[5] != 0x03 || intf[3] != 0) continue;
+            int len = read_report(xfer, intf[2]);
+            if (len <= 0) continue;
+            seen |= ps_report_flags(xfer->data_buffer + sizeof(usb_setup_packet_t), len);
+            nread++;
+        }
+        printf("hid      %d interfaces, %d report descriptors read\n", hid, nread);
+        flags = ps_add_reports(flags, seen, nread, hid);
     }
     usb_host_transfer_free(xfer);
 

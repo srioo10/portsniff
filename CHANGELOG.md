@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-22
+
+- Reads HID report descriptors, so it knows if a device can type even when no interface says "keyboard", and stops guessing about ones that can't. Works in the Linux command and in the firmware (still not run on a board).
+
 ## 0.2.0 - 2026-12-17
 
 - New Linux command in `linux/`: runs the same checks on USB devices already plugged into a computer, no board needed.

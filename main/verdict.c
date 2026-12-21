@@ -35,10 +35,13 @@ static const struct {
 } RULES[] = {
     {PS_F_STORAGE, PS_F_HID, 0, PS_DANGER,
      "storage and keyboard/HID in one device: the classic BadUSB shape"},
+    {PS_F_HIDDEN, 0, 0, PS_WARN, "never says it is a keyboard, but its report descriptor has keys"},
     {PS_F_KEYBOARD, 0, 0, PS_WARN, "acts as a keyboard: it can type commands"},
     {PS_F_HID_OTHER, 0, 0, PS_WARN,
      "HID without a boot protocol: it may still send keystrokes (report descriptor not checked)"},
     {PS_F_MOUSE, 0, 0, PS_WARN, "acts as a mouse: it can move the pointer and click"},
+    {PS_F_MEDIA, 0, 0, PS_NOTE, "has media keys (volume, play, open an app)"},
+    {PS_F_HID_KNOWN, 0, 0, PS_NOTE, "read its HID report descriptors: it has no keys to type with"},
     {PS_F_NETWORK, 0, 0, PS_WARN, "acts as a network adapter: it can try to reroute your traffic"},
     {PS_F_HUB, 0, 0, PS_WARN, "is a hub: devices behind it are not checked"},
     {PS_F_MALFORMED, 0, 0, PS_WARN, "descriptors are broken or incomplete"},
@@ -119,6 +122,70 @@ uint32_t ps_config_flags(const uint8_t *cfg, size_t len)
         flags |= ps_class_flags(intf[5], intf[6], intf[7]);
     }
     return bad ? flags | PS_F_MALFORMED : flags;
+}
+
+uint32_t ps_report_flags(const uint8_t *rd, size_t len)
+{
+    uint32_t flags = 0, page = 0, stack[8];
+    int depth = 0, pointer = 0, xy = 0;
+    size_t i = 0;
+    while (i < len) {
+        uint8_t head = rd[i++];
+        if (head == 0xFE) {  // long item: a size, a tag, then the data
+            if (i + 2 > len || i + 2 + rd[i] > len) return flags | PS_F_MALFORMED;
+            i += 2 + (size_t)rd[i];
+            continue;
+        }
+        size_t size = (head & 3) == 3 ? 4 : head & 3;
+        if (i + size > len) return flags | PS_F_MALFORMED;
+        uint32_t v = 0;
+        for (size_t k = 0; k < size; k++) v |= (uint32_t)rd[i + k] << (8 * k);
+        i += size;
+        switch (head & 0xFC) {
+        case 0x04: page = v; break;
+        case 0xA4:  // push
+            if (depth == 8) return flags | PS_F_MALFORMED;
+            stack[depth++] = page;
+            break;
+        case 0xB4:  // pop
+            if (depth == 0) return flags | PS_F_MALFORMED;
+            page = stack[--depth];
+            break;
+        case 0x08: case 0x18: case 0x28: {  // usage, or either end of a range of them
+            uint32_t p = size == 4 ? v >> 16 : page, u = v & 0xFFFF;
+            if (size == 4 && p == 0x07) flags |= PS_F_KEYBOARD;  // a usage can name its own page
+            if (p == 0x01 && (u == 0x01 || u == 0x02)) pointer = 1;
+            if (p == 0x01 && (u == 0x30 || u == 0x31)) xy = 1;
+            break;
+        }
+        case 0x80:  // input: the device sends this field to the computer
+            if (v & 1) break;  // constant, only padding
+            if (page == 0x07) flags |= PS_F_KEYBOARD;
+            if (page == 0x0C) flags |= PS_F_MEDIA;
+            break;
+        }
+    }
+    return pointer && xy ? flags | PS_F_MOUSE : flags;
+}
+
+int ps_hid_count(const uint8_t *cfg, size_t len)
+{
+    size_t off = 0;
+    int bad = 0, n = 0;
+    const uint8_t *i;
+    while ((i = ps_next_intf(cfg, len, &off, &bad)) != NULL) n += i[5] == 0x03;
+    return n;
+}
+
+uint32_t ps_add_reports(uint32_t flags, uint32_t seen, int read, int hid)
+{
+    if ((seen & PS_F_KEYBOARD) && !(flags & PS_F_KEYBOARD)) flags |= PS_F_HIDDEN;
+    flags |= seen;
+    if (hid > 0 && read >= hid && !(seen & PS_F_MALFORMED)) {
+        flags &= ~(uint32_t)PS_F_HID_OTHER;
+        if (!(flags & PS_F_KEYBOARD)) flags |= PS_F_HID_KNOWN;
+    }
+    return flags;
 }
 
 void ps_judge(uint32_t flags, ps_verdict_t *out)

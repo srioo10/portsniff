@@ -2,9 +2,10 @@
 
 PortSniff is firmware for an ESP32-S3 board that acts as a USB host. You plug an unknown USB device into it instead of into your computer, and it tells you what the device says it is before you trust it.
 
-It answers two questions:
+It answers three questions:
 
 - Is this free pendrive, found USB stick or gifted gadget secretly a keyboard? A device that registers as a keyboard can type commands into your computer the moment you plug it in. This is the BadUSB / Rubber Ducky trick.
+- Is this mouse, gamepad or dongle able to type, even though it never says "keyboard"? PortSniff reads the HID report descriptor, which lists what the device can really send.
 - Does this cable carry data, or only power? A "charge-only" cable that lets a device enumerate is not charge-only.
 
 ## What it reports
@@ -31,7 +32,10 @@ The findings come from a rule table in `main/verdict.c`:
 |------|-------|-----|
 | storage plus any HID | danger | looks like a stick, types like a keyboard |
 | HID boot keyboard (class 3, protocol 1) | warning | it can type commands |
-| HID without a boot protocol | warning | it may still send keys; v1 does not read the HID report descriptor |
+| keys in the report descriptor, but no interface says "keyboard" | warning | it can type and isn't telling you |
+| HID whose report descriptor couldn't be read | warning | it may still send keys |
+| HID, all report descriptors read, no keys in them | note | a gamepad or a sensor, it can't type |
+| media keys | note | volume, play, open an app |
 | HID boot mouse | warning | it can click |
 | CDC-ECM/NCM/EEM/MBIM, RNDIS | warning | a network adapter can reroute traffic (PoisonTap-style) |
 | hub | warning | devices behind it are not checked |
@@ -153,14 +157,14 @@ This is a check, not a guarantee.
 
 - A device can enumerate as plain storage, wait, then disconnect and come back as a keyboard. PortSniff reports each enumeration, so watch the console for a second report, but it can't predict what a device will do later.
 - A device can show different descriptors to different hosts. It can try to detect PortSniff and act harmless.
-- A HID device without the boot protocol is flagged, but v1 doesn't read its report descriptor, so it can't say whether it really sends keys.
+- The firmware can only read the report descriptors of the configuration in use. HID in another configuration stays "may still send keys".
 - Firmware inside a device is not inspected. A storage-only verdict says nothing about the files on it.
 - Hubs aren't followed, so anything behind a hub goes unchecked.
 - A device that never answers a descriptor request hangs the check until you unplug it.
 
 ## Status
 
-Version 0.2.0, a prototype. The Linux command has been run on real USB devices. The firmware builds and uses the same checks, but it has not yet been run on a board, so the firmware's example output above is written from the code, not captured.
+Version 0.3.0, a prototype. The Linux command has been run on real USB devices. The firmware builds and uses the same checks, but it has not yet been run on a board, so the firmware's example output above is written from the code, not captured.
 
 ## License
 

@@ -42,6 +42,7 @@ static int inspect(const char *dir)
         return 1;
     }
     uint32_t flags = ps_device_flags(buf, len);
+    int hid = 0;
 
     printf("\n==== PortSniff report ====\n%-9s%s\n", "path", dir);
     if (len >= 18) {
@@ -60,6 +61,7 @@ static int inspect(const char *dir)
             size_t total = (size_t)buf[off + 2] | ((size_t)buf[off + 3] << 8);
             ps_print_config(buf + off, len - off, ++c, ncfg);
             flags |= ps_config_flags(buf + off, len - off);
+            hid += ps_hid_count(buf + off, len - off);
             if (total < 9) break;  // broken, already flagged; no way to find the next one
             off += total;
         }
@@ -68,6 +70,26 @@ static int inspect(const char *dir)
             flags |= PS_F_MALFORMED;
         }
     }
+    // The report descriptors the kernel fetched when it set the device up, one per HID interface in use.
+    char pattern[600];
+    snprintf(pattern, sizeof pattern, "%s/*:*/*:*:*.*/report_descriptor", dir);
+    glob_t g;
+    uint32_t seen = 0;
+    int nread = 0;
+    if (hid && glob(pattern, 0, NULL, &g) == 0) {
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            uint8_t rd[4097];  // HID_MAX_DESCRIPTOR_SIZE is 4096
+            *strrchr(g.gl_pathv[i], '/') = '\0';
+            size_t n = read_file(g.gl_pathv[i], "report_descriptor", rd, sizeof rd);
+            if (!n) continue;
+            seen |= ps_report_flags(rd, n);
+            nread++;
+        }
+        globfree(&g);
+    }
+    if (hid) printf("hid      %d interface%s, %d report descriptor%s read\n", hid, hid == 1 ? "" : "s", nread, nread == 1 ? "" : "s");
+    flags = ps_add_reports(flags, seen, nread, hid);
+
     ps_verdict_t v;
     ps_judge(flags, &v);
     ps_print_verdict(&v);
